@@ -1,11 +1,20 @@
 const TZ="Asia/Taipei",TTL=21600;
 const N={U:"Users",S:"Schedule",O:"OffRequests",D:"DeliverySubsidy",P:"SalaryDetails",C:"SystemSettings",R:"SubstituteRequests"};
 function doGet(){return ContentService.createTextOutput("小野人員工系統 v9 API 正常");}
-function legacyDoPost_(e){try{ensureTimeZone_();const p=JSON.parse(e.postData.contents||"{}"),m=p.mode;if(m==="publicConfig")return out_({ok:true,users:users_().filter(x=>x.status==="在職").map(x=>x.name)});if(m==="login")return login_(p);const s=sess_(p.token),f={refresh:()=>payload_(s,p.month),offRequest:()=>off_(s,p),oil:()=>oil_(s,p),salary:()=>out_({ok:true,salary:salary_(s.name,p.month)}),downloadPayslip:()=>payslip_(s,p),requestSubstitute:()=>requestSubstitute_(s,p),respondSubstitute:()=>respondSubstitute_(s,p),cancelSubstitute:()=>cancelSubstitute_(s,p),reviewSubstitute:()=>reviewSubstitute_(s,p),adminDashboard:()=>admin_(s,p),reviewOff:()=>review_(s,p),checkScheduleConflict:()=>conflict_(s,p),saveShift:()=>saveShift_(s,p),deleteShift:()=>deleteShift_(s,p),saveEmployee:()=>saveEmployee_(s,p),toggleEmployee:()=>toggleEmployee_(s,p),saveSettings:()=>saveSettings_(s,p),saveStaffNotice:()=>saveStaffNotice_(s,p),publishSchedule:()=>publishSchedule_(s,p),exportPayroll:()=>export_(s,p)};if(!f[m])throw Error("不支援的操作");return f[m]()}catch(err){return out_({ok:false,message:err.message||"系統錯誤"})}}
+function legacyDoPost_(e){try{ensureTimeZone_();const p=JSON.parse(e.postData.contents||"{}"),m=p.mode;if(m==="publicConfig")return out_({ok:true,users:users_().filter(x=>x.status==="在職").map(x=>x.name)});if(m==="login")return login_(p);if(m==="logout"){if(typeof p.token==="string"&&p.token.trim())CacheService.getScriptCache().remove("s:"+p.token);return out_({ok:true})}const s=sess_(p.token),f={refresh:()=>payload_(s,p.month),offRequest:()=>off_(s,p),oil:()=>oil_(s,p),salary:()=>out_({ok:true,salary:salary_(s.name,p.month)}),downloadPayslip:()=>payslip_(s,p),requestSubstitute:()=>requestSubstitute_(s,p),respondSubstitute:()=>respondSubstitute_(s,p),cancelSubstitute:()=>cancelSubstitute_(s,p),reviewSubstitute:()=>reviewSubstitute_(s,p),adminDashboard:()=>admin_(s,p),reviewOff:()=>review_(s,p),checkScheduleConflict:()=>conflict_(s,p),saveShift:()=>saveShift_(s,p),deleteShift:()=>deleteShift_(s,p),saveEmployee:()=>saveEmployee_(s,p),toggleEmployee:()=>toggleEmployee_(s,p),saveSettings:()=>saveSettings_(s,p),saveStaffNotice:()=>saveStaffNotice_(s,p),publishSchedule:()=>publishSchedule_(s,p),exportPayroll:()=>export_(s,p)};if(!f[m])throw Error("不支援的操作");return f[m]()}catch(err){return out_({ok:false,message:err.message||"系統錯誤"})}}
 function setupSystem(){const ss=SpreadsheetApp.getActive();ss.setSpreadsheetTimeZone(TZ);mk_(ss,N.U,["姓名","密碼","角色","薪資類型","月薪","時薪","責任獎金","全勤獎金","技術獎金","勞保","健保","在職狀態","員工編號"]);mk_(ss,N.S,["ID","日期","星期","班別","員工姓名","狀態","實際時數","預計時數","備註"]);mk_(ss,N.O,["時間戳記","員工姓名","申請日期","申請時段","備註","狀態","審核人","審核時間"]);mk_(ss,N.D,["時間戳記","外送日期","姓名","起始里程","結束里程","公里數","油價","補貼金額","照片網址","備註","狀態","月份"]);mk_(ss,N.P,["月份","姓名","責任獎金","全勤獎金","技術獎金","勞保扣款","健保扣款","手動工時","其他扣款","其他加給","備註"]);mk_(ss,N.C,["設定項目","設定值"]);mk_(ss,N.R,["時間戳記","班表列號","日期","班別","原員工","代班員工","備註","狀態","回覆時間","審核人","審核時間","原班表狀態"]);const c=sh_(N.C);if(c.getLastRow()==1)c.getRange(2,1,5,2).setValues([["目前油價",30],["每公升公里數",40],["單次里程上限",300],["照片資料夾ID",""],["店名","小野人餐盒製造所"]]);const u=sh_(N.U);if(u.getLastRow()==1)u.appendRow(["老闆","admin1234","admin","月薪",0,0,0,0,0,0,0,"在職","A001"]);return "完成";}
 function mk_(ss,n,h){let s=ss.getSheetByName(n);if(!s)s=ss.insertSheet(n);if(!s.getLastRow())s.getRange(1,1,1,h.length).setValues([h]);s.setFrozenRows(1)}
 function login_(p){const u=users_().find(x=>x.name===String(p.name).trim());if(!u||u.status!=="在職")throw Error("找不到在職員工");if(String(u.pin)!==String(p.pin||""))throw Error("密碼錯誤");const t=Utilities.getUuid();CacheService.getScriptCache().put("s:"+t,JSON.stringify({name:u.name,role:u.role,id:u.id}),TTL);return out_(p.lightweight===true?{ok:true,user:{name:u.name,role:u.role,employeeId:u.id},token:t}:{...payloadObj_({name:u.name,role:u.role,id:u.id}),token:t})}
-function sess_(t){const c=CacheService.getScriptCache(),v=c.get("s:"+t);if(!v)throw Error("登入已逾時");c.put("s:"+t,v,TTL);return JSON.parse(v)}
+function sess_(t){
+  if(typeof t!=="string" || !t.trim())throw Error("登入已逾時");
+  const c=CacheService.getScriptCache(),key="s:"+t,v=c.get(key);
+  if(!v)throw Error("登入已逾時");
+  let s;try{s=JSON.parse(v)}catch(e){c.remove(key);throw Error("登入已逾時")}
+  const matches=users_().filter(u=>u.name===s.name && String(u.id||"")===String(s.id||""));
+  const u=matches.length===1?matches[0]:null;
+  if(!u || u.status!=="在職" || u.role!==s.role){c.remove(key);throw Error("帳號權限已變更，請重新登入")}
+  c.put(key,v,TTL);return s;
+}
 function adminOnly_(s){if(s.role!=="admin")throw Error("只有老闆後台可以操作")}
 function payload_(s,m){return out_(payloadObj_(s,m))}
 function payloadObj_(s,m){return{ok:true,user:{name:s.name,role:s.role,employeeId:s.id},schedule:schedules_(),offRequests:offs_(),oilRows:oilRows_(s.name),salary:salary_(s.name,m),substituteRequests:substitutes_(),activeEmployees:users_().filter(x=>x.status==="在職").map(x=>x.name),staffNotice:staffNotice_()}}
@@ -277,10 +286,13 @@ function reviewSubstitute_(s,p){
 function saveEmployee_(s,p){
   adminOnly_(s);
   const row=num_(p.row),name=String(p.name||"").trim(),pin=String(p.pin||"").trim();
-  if(!name||!pin)throw Error("姓名與登入密碼必填");
+  if(!name||(!row&&!pin))throw Error("姓名與新員工登入密碼必填");
+  if(row && (!Number.isInteger(row)||row<2||!users_().some(u=>u.row===row)))throw Error("找不到員工資料");
+  if(users_().some(u=>u.row!==row&&u.name===name))throw Error("員工姓名已存在");
   const values=[name,pin,String(p.role||"staff"),String(p.salaryType||"時薪"),num_(p.monthly),num_(p.hourly),0,0,0,0,0,"在職",String(p.employeeId||"").trim()];
   if(row){
     const current=sh_(N.U).getRange(row,1,1,13).getValues()[0];
+    if(!pin)values[1]=current[1];
     for(let i=6;i<=11;i++)values[i]=current[i];
     sh_(N.U).getRange(row,1,1,13).setValues([values]);
   }else{
@@ -291,7 +303,8 @@ function saveEmployee_(s,p){
 }
 function toggleEmployee_(s,p){
   adminOnly_(s);
-  const cell=sh_(N.U).getRange(num_(p.row),12),next=String(cell.getValue())==="在職"?"停用":"在職";
+  const row=num_(p.row);if(!Number.isInteger(row)||row<2||!users_().some(u=>u.row===row))throw Error("找不到員工資料");
+  const cell=sh_(N.U).getRange(row,12),next=String(cell.getValue())==="在職"?"停用":"在職";
   cell.setValue(next);
   return out_({ok:true,status:next});
 }
@@ -415,7 +428,7 @@ function infer_(x){const m=String(x).match(/(\d{1,2}):(\d{2})\s*[~～-]\s*(\d{1,
 
 function payslip_(s,p){const x=salary_(s.name,p.month),u=users_().find(v=>v.name===s.name),shop=String(get_("店名")||"小野人餐盒製造所"),doc=DocumentApp.create(`${shop}_${x.month}_${s.name}_薪資條`),body=doc.getBody();body.appendParagraph(shop).setHeading(DocumentApp.ParagraphHeading.TITLE);body.appendParagraph(`${x.month} 員工薪資條`).setHeading(DocumentApp.ParagraphHeading.HEADING1);const info=body.appendTable([["員工姓名",s.name],["員工編號",u&&u.id?u.id:""],["薪資類型",x.salaryType],["計薪月份",x.month]]);info.setBorderWidth(1);body.appendParagraph("");const t=body.appendTable([["項目","金額／時數"],["計薪總時數",`${x.hours} 小時`],["基本薪資",moneyText_(x.basePay)],["獎金／其他加給",moneyText_(x.bonuses)],["機車里程補貼",moneyText_(x.oilSubsidy)],["勞健保及其他扣款",`-${moneyText_(x.deductions)}`],["實領薪資",moneyText_(x.netPay)]]);t.setBorderWidth(1);for(let i=0;i<t.getNumRows();i++){t.getRow(i).getCell(0).setWidth(220);t.getRow(i).getCell(1).setWidth(220)}body.appendParagraph("");body.appendParagraph(`製表日期：${Utilities.formatDate(new Date(),TZ,"yyyy-MM-dd")}`);body.appendParagraph("本薪資條為系統產生，僅供員工本人查閱。");doc.saveAndClose();const file=DriveApp.getFileById(doc.getId()),blob=file.getAs(MimeType.PDF).setName(`${x.month}_${s.name}_薪資條.pdf`);file.setTrashed(true);return out_({ok:true,filename:blob.getName(),base64:Utilities.base64Encode(blob.getBytes())})}
 function moneyText_(n){return `NT$ ${Math.round(num_(n)).toLocaleString("en-US")}`}
-function admin_(s,p){adminOnly_(s);const month=month_(p.month);return out_({ok:true,employees:users_(),schedule:schedules_().filter(x=>x.date.slice(0,7)===month),leaveRequests:offs_().filter(x=>x.requestDate.slice(0,7)===month),pendingOff:offs_().filter(x=>x.status==="待審核"),pendingSubstitutes:substitutes_().filter(x=>x.status==="待老闆核准"),payroll:users_().filter(x=>x.status==="在職").map(x=>salary_(x.name,month)),settings:{oilPrice:num_(get_("目前油價")),efficiency:num_(get_("每公升公里數")),staffNotice:staffNotice_()}})}
+function admin_(s,p){adminOnly_(s);const month=month_(p.month);return out_({ok:true,employees:users_().map(({pin,...employee})=>employee),schedule:schedules_().filter(x=>x.date.slice(0,7)===month),leaveRequests:offs_().filter(x=>x.requestDate.slice(0,7)===month),pendingOff:offs_().filter(x=>x.status==="待審核"),pendingSubstitutes:substitutes_().filter(x=>x.status==="待老闆核准"),payroll:users_().filter(x=>x.status==="在職").map(x=>salary_(x.name,month)),settings:{oilPrice:num_(get_("目前油價")),efficiency:num_(get_("每公升公里數")),staffNotice:staffNotice_()}})}
 function export_(s,p){adminOnly_(s);const m=month_(p.month),r=users_().filter(x=>x.status==="在職").map(x=>salary_(x.name,m)),all=[["月份","姓名","薪資類型","總時數","基本薪資","獎金","里程補貼","扣款","實領薪資"],...r.map(x=>[x.month,x.name,x.salaryType,x.hours,x.basePay,x.bonuses,x.oilSubsidy,x.deductions,x.netPay])];return out_({ok:true,csv:all.map(a=>a.map(csv_).join(",")).join("\r\n")})}
 // Cache only within one read-only request. Writes always read live data.
 let requestRows_=null;
@@ -721,6 +734,8 @@ function autoScheduleApi(token, action, input) {
     if(action==='load')return {ok:true,features:['dateOverrides-v1'],rules:asRules_(),employees:users_().filter(u=>u.status==='在職').map(u=>({name:u.name,id:u.id,role:u.role})),draft:asReadDraft_(input.month)};
     const lock=LockService.getScriptLock();lock.waitLock(30000);
     try {
+      // Recheck authorization after waiting for the same write lock used by staff changes.
+      adminOnly_(sess_(token));
       if(action==='rules'){asValidateRules_(input.rules);set_('自動排班規則',JSON.stringify(input.rules));return {ok:true};}
       if(action==='generate'){
         const rules=asRules_();asValidateRules_(rules);
