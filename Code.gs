@@ -231,15 +231,28 @@ function oil_(s,p){
   const oilPrice=num_(get_("目前油價")),efficiency=num_(get_("每公升公里數"));
   if(oilPrice<=0||efficiency<=0)throw Error("請先完成油價與油耗設定");
   let photoUrl="";
-  if(p.photo){try{photoUrl=saveDataUrlPhoto_(p.photo,s.name,d)}catch(err){console.error("照片儲存失敗："+err.message)}}
+  if(p.photo)photoUrl=saveDataUrlPhoto_(p.photo,s.name,d);
   const amount=Math.round(km/efficiency*oilPrice);
   sh_(N.D).appendRow([new Date(),dateObj_(d),s.name,start,end,km,oilPrice,amount,photoUrl,String(p.note||""),"有效",d.slice(0,7)]);
   return out_({ok:true,km,amount});
 }
+function validatedPhoto_(dataUrl){
+  const max=8*1024*1024;
+  if(typeof dataUrl!=="string"||dataUrl.length>Math.ceil(max/3)*4+64)throw Error("照片不可超過 8 MB");
+  const m=dataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/);
+  if(!m||m[2].length%4!==0)throw Error("僅接受 JPEG、PNG、WebP 照片");
+  const bytes=Utilities.base64Decode(m[2]);
+  if(!bytes.length||bytes.length>max)throw Error("照片大小不符");
+  const b=Array.from(bytes.slice(0,12),v=>v&255);
+  const jpeg=b.length>=3&&b[0]===255&&b[1]===216&&b[2]===255;
+  const png=[137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v);
+  const webp=b.length>=12&&String.fromCharCode(...b.slice(0,4))==="RIFF"&&String.fromCharCode(...b.slice(8,12))==="WEBP";
+  if(!(m[1]==="image/jpeg"?jpeg:m[1]==="image/png"?png:webp))throw Error("照片內容與格式不符");
+  return {bytes,mime:m[1],ext:{"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[m[1]]};
+}
 function saveDataUrlPhoto_(dataUrl,name,d){
-  const m=String(dataUrl).match(/^data:([^;]+);base64,(.+)$/);
-  if(!m)throw Error("照片格式錯誤");
-  const blob=Utilities.newBlob(Utilities.base64Decode(m[2]),m[1],`${d}_${name}_${Date.now()}.jpg`);
+  const photo=validatedPhoto_(dataUrl);
+  const blob=Utilities.newBlob(photo.bytes,photo.mime,`${d}_${name}_${Date.now()}.${photo.ext}`);
   const folderId=String(get_("照片資料夾ID")||"").trim();
   const file=folderId?DriveApp.getFolderById(folderId).createFile(blob):DriveApp.createFile(blob);
   return file.getUrl();
@@ -483,7 +496,7 @@ function fillMissingScheduleHours(){
   SpreadsheetApp.flush();
   return `已補正 ${updated} 筆班表時數：全天班 8 小時，09:00~13:00 與 10:00~14:00 為 4 小時，09:00~14:00 為 5 小時，16:00~20:00 為 4 小時。`;
 }
-function num_(x){const n=Number(x);return Number.isFinite(n)?n:0}function nullNum_(x){return x===""||x==null?null:num_(x)}function def_(x,d){return x===""||x==null?d:num_(x)}function csv_(x){return`"${String(x??"").replace(/"/g,'""')}"`}
+function num_(x){const n=Number(x);return Number.isFinite(n)?n:0}function nullNum_(x){return x===""||x==null?null:num_(x)}function def_(x,d){return x===""||x==null?d:num_(x)}function csv_(x){let v=String(x??"");if(typeof x!=="number"&&(/^[\s\uFEFF\u200B]*[=+\-@]/.test(v)||/^[\t\r\n]/.test(v)))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';}
 function sendOneSignalPush_(externalIds, title, message) {
   const props = PropertiesService.getScriptProperties();
   const appId = props.getProperty("ONESIGNAL_APP_ID");
