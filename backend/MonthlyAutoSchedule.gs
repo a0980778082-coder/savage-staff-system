@@ -16,7 +16,7 @@ function installMonthlyAutoScheduleTrigger() {
     .atHour(9)
     .nearMinute(0)
     .inTimezone('Asia/Taipei')
-    .everyMonths(1)
+
     .create();
   return '已建立每月 25 日 09:00（Asia/Taipei）自動排班觸發條件';
 }
