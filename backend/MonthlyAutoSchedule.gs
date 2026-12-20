@@ -68,7 +68,7 @@ function notifyBossAutoDraft_(month, result, errorText) {
   try {
     var adminIds = users_()
       .filter(function (u) { return u.role === 'admin' && u.status !== '離職'; })
-      .map(function (u) { return String(u.id || u.name || ''); })
+      .map(function (u) { return (u.id || u.name) ? 'staff_' + (u.id || u.name) : ''; })
       .filter(Boolean);
     if (adminIds.length && typeof sendOneSignalPush_ === 'function') {
       sendOneSignalPush_(adminIds, title, body, site);
@@ -92,7 +92,7 @@ function monthlyLeaveReminder() {
   var month = next.getFullYear() + '-' + ('0' + (next.getMonth() + 1)).slice(-2);
   var all = users_();
   var employees = all.filter(function (u) { return u.status !== '離職' && u.name !== '信雄' && u.role !== 'admin'; });
-  var ids = employees.map(function (u) { return String(u.id || u.name || ''); }).filter(Boolean);
+  var ids = employees.map(function (u) { return (u.id || u.name) ? 'staff_' + (u.id || u.name) : ''; }).filter(Boolean);
   var title = '⏰ 請提交 ' + month + ' 排休需求';
   var body = month + ' 班表將於本月 25 日自動產生，請在 25 日前登入系統提交排休/班表需求，逾期將依現有資料排班。';
   var pushed = 0, emailed = 0;
@@ -103,7 +103,7 @@ function monthlyLeaveReminder() {
   } catch (e) { Logger.log('Email 員工提醒失敗：' + e); }
   var summary = month + ' 排休提醒已發送：推播 ' + pushed + ' 位員工' + (emailed ? ('、Email ' + emailed + ' 位') : '（員工資料無 email，未寄信）') + '，不含信雄。25 日將自動產生草稿待老闆核准。';
   try {
-    var adminIds = all.filter(function (u) { return u.role === 'admin' && u.status !== '離職'; }).map(function (u) { return String(u.id || u.name || ''); }).filter(Boolean);
+    var adminIds = all.filter(function (u) { return u.role === 'admin' && u.status !== '離職'; }).map(function (u) { return (u.id || u.name) ? 'staff_' + (u.id || u.name) : ''; }).filter(Boolean);
     if (adminIds.length && typeof sendOneSignalPush_ === 'function') sendOneSignalPush_(adminIds, '📣 已提醒員工提交排休', summary, site);
   } catch (e) { Logger.log('推播老闆摘要失敗：' + e); }
   try { var bossEmail = Session.getEffectiveUser().getEmail(); if (bossEmail) MailApp.sendEmail(bossEmail, '📣 已提醒員工提交 ' + month + ' 排休', summary + '\n\n' + site); } catch (e) { Logger.log('Email 老闆摘要失敗：' + e); }
