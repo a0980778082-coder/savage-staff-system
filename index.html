@@ -28,7 +28,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="小野人員工系統">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>小野人員工系統</title><link rel="stylesheet" href="style.css?v=20260929-login2">
+<title>小野人員工系統</title><link rel="stylesheet" href="style.css?v=20261221-ui-auto1">
 </head>
 <body>
 <main class="shell">
@@ -124,7 +124,7 @@
   <small class="muted">日期格式請使用 YYYY-MM-DD。員工選到這些日期時，送出按鈕會自動鎖住，後端也會再次阻擋。</small>
   <div class="notice-admin-actions">
     <button id="saveStaffNotice" class="primary">儲存公告設定</button>
-    <button id="saveAndPushStaffNotice">儲存並推播全體員工</button>
+    <button id="saveAndPushStaffNotice" class="btn-push-all">儲存並推播全體員工</button>
   </div>
 </div>
 
@@ -141,7 +141,7 @@
   <button id="finishShiftDay">這天排完，前往下一天</button>
 </div>
 <div style="margin-top:12px">
-  <button id="publishSchedule" class="primary">公布所選月份班表並通知全體員工</button>
+  <button id="publishSchedule" class="primary btn-publish">公布所選月份班表並通知全體員工</button>
   <small>公布月份使用下方「排假審核與薪資」所選月份。</small>
 </div>
 <div id="adminSchedule"></div></div>
@@ -176,7 +176,7 @@
     <p id="statusMessage">正在確認帳號資料，請稍候…</p>
   </div>
 </div>
-<script src="holiday-calendar.js?v=20260929-holiday1"></script><script src="config.js"></script><script src="app.js?v=20261220-login-protection1"></script>
+<script src="holiday-calendar.js?v=20260929-holiday1"></script><script src="config.js"></script><script src="app.js?v=20261221-ui-auto1"></script>
 
 </body></html>
 
