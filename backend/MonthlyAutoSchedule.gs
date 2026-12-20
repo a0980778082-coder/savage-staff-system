@@ -18,7 +18,7 @@ function installMonthlyAutoScheduleTrigger() {
     .inTimezone('Asia/Taipei')
 
     .create();
-  return '已建立每月 25 日 09:00（Asia/Taipei）自動排班觸發條件';
+  installMonthlyLeaveReminderTrigger();  return '已建立每月 20 日 09:00 員工提醒與 25 日 09:00 自動排班觸發條件';
 }
 
 function monthlyAutoSchedule() {
@@ -78,4 +78,35 @@ function notifyBossAutoDraft_(month, result, errorText) {
     var email = Session.getEffectiveUser().getEmail();
     if (email) MailApp.sendEmail(email, title, body + '\n\n' + site);
   } catch (e) { Logger.log('Email 通知老闆失敗：' + e); }
+}
+/** 每月 20 日 09:00 提醒員工在 25 日自動排班前提交下個月排休/班表需求（排除老闆信雄），並通知老闆摘要。員工資料若有 email 欄位會一併寄信。 */
+function installMonthlyLeaveReminderTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'monthlyLeaveReminder') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('monthlyLeaveReminder').timeBased().onMonthDay(20).atHour(9).nearMinute(0).inTimezone('Asia/Taipei').create();
+  return '已建立每月 20 日 09:00 員工排休提醒觸發條件';
+}
+function monthlyLeaveReminder() {
+  var site = 'https://a0980778082-coder.github.io/savage-staff-system/';
+  var p = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM').split('-');
+  var next = new Date(Number(p[0]), Number(p[1]), 1);
+  var month = next.getFullYear() + '-' + ('0' + (next.getMonth() + 1)).slice(-2);
+  var all = users_();
+  var employees = all.filter(function (u) { return u.status !== '離職' && u.name !== '信雄' && u.role !== 'admin'; });
+  var ids = employees.map(function (u) { return String(u.id || u.name || ''); }).filter(Boolean);
+  var title = '⏰ 請提交 ' + month + ' 排休需求';
+  var body = month + ' 班表將於本月 25 日自動產生，請在 25 日前登入系統提交排休/班表需求，逾期將依現有資料排班。';
+  var pushed = 0, emailed = 0;
+  try { if (ids.length && typeof sendOneSignalPush_ === 'function') { sendOneSignalPush_(ids, title, body, site); pushed = ids.length; } } catch (e) { Logger.log('推播員工提醒失敗：' + e); }
+  try {
+    var emails = employees.map(function (u) { return String(u.email || ''); }).filter(function (x) { return x.indexOf('@') > 0; });
+    if (emails.length) { MailApp.sendEmail(emails.join(','), title, body + '\n\n' + site); emailed = emails.length; }
+  } catch (e) { Logger.log('Email 員工提醒失敗：' + e); }
+  var summary = month + ' 排休提醒已發送：推播 ' + pushed + ' 位員工' + (emailed ? ('、Email ' + emailed + ' 位') : '（員工資料無 email，未寄信）') + '，不含信雄。25 日將自動產生草稿待老闆核准。';
+  try {
+    var adminIds = all.filter(function (u) { return u.role === 'admin' && u.status !== '離職'; }).map(function (u) { return String(u.id || u.name || ''); }).filter(Boolean);
+    if (adminIds.length && typeof sendOneSignalPush_ === 'function') sendOneSignalPush_(adminIds, '📣 已提醒員工提交排休', summary, site);
+  } catch (e) { Logger.log('推播老闆摘要失敗：' + e); }
+  try { var bossEmail = Session.getEffectiveUser().getEmail(); if (bossEmail) MailApp.sendEmail(bossEmail, '📣 已提醒員工提交 ' + month + ' 排休', summary + '\n\n' + site); } catch (e) { Logger.log('Email 老闆摘要失敗：' + e); }
+  Logger.log(summary);
+  return summary;
 }
