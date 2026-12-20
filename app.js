@@ -657,3 +657,117 @@ for(const id of ['offSubmit','subSubmit','oilSubmit','salaryLoad','adminLoad','s
 startLogin();
 })();
 
+/* UI fixes + monthly auto-draft approval (DOM only; data logic unchanged) */
+(()=>{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let skipConfirmUntil=0,autoChecked=false;
+const nativeConfirm=window.confirm.bind(window);
+function peopleCount(){
+ const names=new Set();
+ document.querySelectorAll('[data-au-person]').forEach(e=>{if(e.value)names.add(e.value)});
+ if(names.size)return names.size;
+ const sel=$('shiftEmployee');
+ if(sel&&sel.options.length)return [...sel.options].filter(o=>o.value).length;
+ const list=$('employeeList');
+ if(list&&list.children.length)return list.children.length;
+ return 0;
+}
+function peopleText(){const n=peopleCount();return n?`${n} 位員工`:'全體員工';}
+function monthText(id){const e=$(id);return e&&e.value?e.value:new Date().toISOString().slice(0,7);}
+function suppressNextConfirm(){skipConfirmUntil=Date.now()+120000;const old=window.confirm;window.confirm=()=>{window.confirm=old;return true;};setTimeout(()=>{if(window.confirm!==old)window.confirm=old;},120000);}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b||b.disabled)return;
+ const t=b.textContent.trim();
+ const isPublish=b.id==='publishSchedule'||t.includes('公布班表');
+ const isPush=b.id==='saveAndPushStaffNotice'||t.includes('推播全員');
+ if(isPublish)b.classList.add('btn-publish');
+ if(isPush)b.classList.add('btn-push-all');
+ if(!isPublish&&!isPush)return;
+ if(Date.now()<skipConfirmUntil){skipConfirmUntil=0;return;}
+ const msg=isPublish?`確定公布 ${monthText('adminMonth')} 班表給 ${peopleText()}？\n公布後員工會收到通知。`:`確定將公告推播給 ${peopleText()}？\n月份：${new Date().toISOString().slice(0,7)}\n推播後無法收回。`;
+ if(!nativeConfirm(msg)){e.preventDefault();e.stopImmediatePropagation();return;}
+ if(isPublish)suppressNextConfirm();
+},true);
+function enhanceButtons(){document.querySelectorAll('button').forEach(b=>{const t=b.textContent.trim();if(b.id==='publishSchedule'||t.includes('公布班表'))b.classList.add('btn-publish');if(b.id==='saveAndPushStaffNotice'||t.includes('推播全員'))b.classList.add('btn-push-all');});}
+function enhanceAdminNav(){
+ const page=$('page-admin');if(!page)return;
+ const rules=[['admin-auto','自動排班',/自動排班/],['admin-notice','公告',/員工公告|公告/],['admin-employees','員工',/員工管理/],['admin-schedule','排班',/排班管理/],['admin-leave','排休',/排休/],['admin-substitute','代班',/代班/],['admin-payroll','薪資',/排假審核與薪資/]];
+ const found={};
+ page.querySelectorAll('.card,section').forEach(card=>{
+  const h=card.querySelector('h2,h3');if(!h)return;
+  for(const[id,label,re]of rules){if(!found[id]&&re.test(h.textContent)){if(!card.id)card.id=id;found[id]=card.id;break;}}
+ });
+ let nav=$('adminSubnav');
+ if(!nav){nav=document.createElement('nav');nav.id='adminSubnav';nav.className='admin-subnav';nav.setAttribute('aria-label','老闆後台子導覽');page.prepend(nav);}
+ const items=rules.filter(([id])=>found[id]);
+ const html=items.map(([id,label])=>`<a href="#${found[id]}">${label}<span class="pending-badge" data-pending="${id}"></span></a>`).join('');
+ if(nav.innerHTML!==html)nav.innerHTML=html;
+ const uniq=sel=>new Set([...document.querySelectorAll(sel)].map(e=>e.dataset.off||e.dataset.adminSub)).size;
+ const draft=$('auDraft');
+ const counts={'admin-leave':uniq('[data-off]'),'admin-substitute':uniq('[data-admin-sub]'),'admin-auto':draft&&/草稿/.test(draft.textContent)&&!/已寫入正式班表|已確認/.test(draft.textContent)&&!/尚未產生草稿/.test(draft.textContent)?1:0};
+ nav.querySelectorAll('[data-pending]').forEach(s=>{const n=counts[s.dataset.pending]||0;s.textContent=n;s.classList.toggle('show',n>0);});
+}
+function enhanceSalary(){
+ const box=$('adminResult');if(!box)return;
+ const table=box.querySelector('table');if(!table||table.dataset.enhanced)return;
+ const heads=[...table.querySelectorAll('thead th')].map(th=>th.textContent.trim());
+ if(!heads.some(h=>h.includes('實領')))return;
+ table.classList.add('salary-table');table.dataset.enhanced='1';
+ let total=0,count=0;
+ table.querySelectorAll('tbody tr').forEach(tr=>{const cells=[...tr.querySelectorAll('td')];cells.forEach((td,i)=>td.dataset.label=heads[i]||'');const last=cells[cells.length-1];if(last){const n=Number(last.textContent.replace(/[^0-9.-]/g,''));if(Number.isFinite(n)){total+=n;count++;}}});
+ const fmt=n=>'$'+Math.round(n).toLocaleString('zh-TW');
+ let foot=table.querySelector('tfoot');if(!foot){foot=document.createElement('tfoot');table.appendChild(foot);}
+ foot.innerHTML=`<tr><td data-label="合計">實領總計（${count} 人）</td><td data-label="實領總計">${fmt(total)}</td></tr>`;
+ const summary=document.createElement('div');summary.className='salary-summary';summary.innerHTML=`<span>共 ${count} 人</span><span>實領總計 ${fmt(total)}</span>`;
+ table.before(summary);
+}
+function draftMonth(){const d=$('auDraft');const m=d&&d.textContent.match(/\d{4}-\d{2}/);return m?m[0]:monthText('auMonth');}
+async function approveAndPublish(){
+ const month=draftMonth();
+ if(!nativeConfirm(`確定核准 ${month} 自動排班草稿並公布給 ${peopleText()}？`))return;
+ const confirmBtn=$('auConfirm');if(!confirmBtn)return;
+ suppressNextConfirm();confirmBtn.click();
+ for(let i=0;i<60;i++){
+  await new Promise(r=>setTimeout(r,1000));
+  const d=$('auDraft');
+  if(d&&/已寫入正式班表/.test(d.textContent)){
+   const adminMonth=$('adminMonth');if(adminMonth)adminMonth.value=month;
+   const publish=[...document.querySelectorAll('button')].find(b=>b.id==='publishSchedule'||b.textContent.trim().includes('公布班表'));
+   skipConfirmUntil=Date.now()+120000;
+   if(publish)publish.click();
+   return;
+  }
+ }
+}
+function enhanceDraftBanner(){
+ const panel=$('autoSchedulePanel'),draft=$('auDraft');if(!panel||!draft)return;
+ const pending=/草稿/.test(draft.textContent)&&!/已寫入正式班表|已確認|尚未產生草稿/.test(draft.textContent);
+ let banner=$('autoDraftBanner');
+ if(!pending){if(banner)banner.remove();return;}
+ if(banner)return;
+ banner=document.createElement('div');banner.id='autoDraftBanner';banner.className='auto-draft-banner';
+ banner.innerHTML=`<strong>📋 ${esc(draftMonth())} 排班草稿已自動產生，待老闆核准</strong><br>系統已依現有規則與排休申請產生草稿，請檢查後一鍵確認並公布。<button type="button" class="btn-publish" id="approvePublishDraft">✅ 一鍵核准並公布</button>`;
+ draft.before(banner);
+ $('approvePublishDraft').onclick=approveAndPublish;
+}
+function autoLoadNextMonthDraft(){
+ if(autoChecked)return;
+ const page=$('page-admin');
+ if(!page||page.hidden||page.offsetParent===null)return;
+ const now=new Date();
+ if(now.getDate()<25)return;
+ const auMonth=$('auMonth'),auLoad=$('auLoad');
+ if(!auMonth||!auLoad)return;
+ autoChecked=true;
+ const next=new Date(now.getFullYear(),now.getMonth()+1,1);
+ const value=`${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}`;
+ if(auMonth.value!==value){auMonth.value=value;auMonth.dispatchEvent(new Event('change',{bubbles:true}));}
+ auLoad.click();
+}
+function enhance(){enhanceButtons();enhanceAdminNav();enhanceSalary();enhanceDraftBanner();autoLoadNextMonthDraft();}
+new MutationObserver(()=>{clearTimeout(window.__uiFixTimer);window.__uiFixTimer=setTimeout(enhance,150);}).observe(document.body,{childList:true,subtree:true});
+document.addEventListener('DOMContentLoaded',enhance);
+setInterval(enhance,3000);
+enhance();
+})();
