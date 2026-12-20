@@ -675,7 +675,7 @@ function peopleCount(){
 }
 function peopleText(){const n=peopleCount();return n?`${n} 位員工`:'全體員工';}
 function monthText(id){const e=$(id);return e&&e.value?e.value:new Date().toISOString().slice(0,7);}
-function suppressNextConfirm(){skipConfirmUntil=Date.now()+120000;const old=window.confirm;window.confirm=()=>{window.confirm=old;return true;};setTimeout(()=>{if(window.confirm!==old)window.confirm=old;},120000);}
+function suppressNextConfirm(){const until=Date.now()+8000;const old=window.confirm;window.confirm=(...a)=>Date.now()<until?true:old(...a);setTimeout(()=>{if(window.confirm!==old)window.confirm=old;},8100);}
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.disabled)return;
  const t=b.textContent.trim();
@@ -711,7 +711,7 @@ function enhanceAdminNav(){
 function enhanceSalary(){
  const box=$('adminResult');if(!box)return;
  const table=box.querySelector('table');if(!table||table.dataset.enhanced)return;
- const heads=[...table.querySelectorAll('thead th')].map(th=>th.textContent.trim());
+ const heads=[...table.querySelectorAll('tr:first-child th')].map(th=>th.textContent.trim());
  if(!heads.some(h=>h.includes('實領')))return;
  table.classList.add('salary-table');table.dataset.enhanced='1';
  let total=0,count=0;
@@ -734,7 +734,7 @@ async function approveAndPublish(){
   if(d&&/已寫入正式班表/.test(d.textContent)){
    const adminMonth=$('adminMonth');if(adminMonth)adminMonth.value=month;
    const publish=[...document.querySelectorAll('button')].find(b=>b.id==='publishSchedule'||b.textContent.trim().includes('公布班表'));
-   skipConfirmUntil=Date.now()+120000;
+   skipConfirmUntil=Date.now()+120000;suppressNextConfirm();
    if(publish)publish.click();
    return;
   }
