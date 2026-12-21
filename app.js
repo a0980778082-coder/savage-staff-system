@@ -62,7 +62,7 @@ async function api(mode,p={}) {
     throw e;
   }finally{clearTimeout(timer)}
 }
-function sessionChangedError(){const e=Error("");e.code="SESSION_CHANGED";return e}
+const PUBLIC_CONFIG_CACHE_KEY="savagePublicConfigV1"; const PUBLIC_CONFIG_CACHE_TTL_MS=5*60*1000; function readCachedPublicConfig(){try{const raw=sessionStorage.getItem(PUBLIC_CONFIG_CACHE_KEY);if(!raw)return null;const c=JSON.parse(raw);if(!c||!c.data||Date.now()-c.savedAt>PUBLIC_CONFIG_CACHE_TTL_MS)return null;return c.data;}catch(e){return null;}} function writeCachedPublicConfig(p){try{sessionStorage.setItem(PUBLIC_CONFIG_CACHE_KEY,JSON.stringify({savedAt:Date.now(),data:p}));}catch(e){}} function invalidatePublicConfigCache(){try{sessionStorage.removeItem(PUBLIC_CONFIG_CACHE_KEY);}catch(e){}} function publicConfigNames(p){if(!p)return[];if(Array.isArray(p.employees))return p.employees.filter(function(x){return !x.status||x.status==="在職";}).map(function(x){return x.name;});return p.users||[];} function applyPublicConfig(p){const names=publicConfigNames(p);if(names.length)$("loginName").innerHTML=names.map(function(x){return `<option>${esc(x)}</option>`;}).join("");} async function fetchPublicConfig(){const p=await api("publicConfig");writeCachedPublicConfig(p);applyPublicConfig(p);return p;} async function getPublicConfig(opts){if(!(opts&&opts.force)){const cached=readCachedPublicConfig();if(cached){applyPublicConfig(cached);fetchPublicConfig().catch(function(){});return cached;}}return fetchPublicConfig();} function preloadPublicConfig(){getPublicConfig().catch(function(){});} function sessionChangedError(){const e=Error("");e.code="SESSION_CHANGED";return e}
 function isSessionFailure(e){return ["AUTH_REQUIRED","SESSION_EXPIRED","SESSION_REVOKED"].includes(e.code)||["登入已逾時","帳號權限已變更，請重新登入"].includes(e.message)}
 function handleReauthentication(result){
   if(!result||result.reauthRequired!==true)return false;
@@ -133,12 +133,12 @@ async function boot() {
   if($("adminMonth"))$("adminMonth").value=ym();
 
   $("loginMsg").textContent="正在載入員工姓名…";
-  const p=await api("publicConfig");
-  $("loginName").innerHTML=(p.users||[])
+  const p=await getPublicConfig();
+  $("loginName").innerHTML=publicConfigNames(p)
     .map(x=>`<option>${esc(x)}</option>`)
     .join("");
 
-  $("loginMsg").textContent=(p.users||[]).length?"":"目前沒有可登入的在職員工，請檢查 Users 資料。";
+  $("loginMsg").textContent=publicConfigNames(p).length?"":"目前沒有可登入的在職員工，請檢查 Users 資料。";
   if(token){
     try{
       await refresh();
@@ -165,7 +165,7 @@ async function login() {
     $("loginPin").value="";
     data=null;showApp();hideStatus();
     void linkOneSignalUser(me);
-    await loadSignedInData();
+    await loadSignedInData(); preloadPublicConfig(); if(me&&me.role==="admin") void loadAdmin();
   }catch(e){
     if(e.code==="SESSION_CHANGED")return;
     const msg=e.message||"登入失敗，請稍後再試";
@@ -173,7 +173,7 @@ async function login() {
     showStatus("error","登入未完成",msg);hideStatus(2200);
   }finally{if(loginEpoch===authEpoch)$("loginBtn").disabled=false}
 }
-function clearSession({message="",removeStored=true,unlinkPush=true}={}){
+function clearSession({message="",removeStored=true,unlinkPush=true}={}){ invalidatePublicConfigCache();
   const previousToken=token;
   authEpoch++;
   token="";me=null;data=null;employees=[];noticeShownKey="";
@@ -342,10 +342,9 @@ async function loadSalary(){try{const r=await api("salary",{month:$("salaryMonth
 async function downloadPayslip(){try{toast("正在產生薪資條");const r=await api("downloadPayslip",{month:$("salaryMonth").value});const raw=atob(r.base64),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);const url=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"})),a=document.createElement("a");a.href=url;a.download=r.filename||"薪資條.pdf";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);toast("薪資條已下載")}catch(e){toast(e.message)}}
 async function loadAdmin() {
   try {
-    const r = await api("adminDashboard", {
-      month: $("adminMonth").value
-    });
-
+    const [r] = await Promise.all([api("adminDashboard", {
+      month: $("adminMonth").value}), getPublicConfig()]);
+    
     employees = r.employees || [];
 
     renderEmployees();
@@ -548,7 +547,7 @@ async function saveEmployee(){
     const pinLength=Array.from(pin).length;
     if(pin&&(pinLength<8||pinLength>256))throw Error("新設定的登入密碼需為 8～256 個字元。");
     const result=await api("saveEmployee",{row,name:$("empName").value,pin,role:$("empRole").value,salaryType:$("empSalaryType").value,employeeId:$("empId").value,monthly:$("empMonthly").value,hourly:$("empHourly").value});
-    if(handleReauthentication(result))return;
+    invalidatePublicConfigCache(); if(handleReauthentication(result))return;
     toast(result.passwordChanged?"員工資料與密碼已更新，該員工需重新登入。":"員工資料已儲存");
     ["empEditRow","empName","empPin","empId","empMonthly","empHourly"].forEach(id=>$(id).value="");
     await loadAdmin();
@@ -597,7 +596,7 @@ sb=e.target.closest("[data-sub-cancel]");
 if(sb){try{await api("cancelSubstitute",{row:+sb.dataset.subCancel});toast("已取消代班申請");await refresh()}catch(err){toast(err.message)}return}
 sb=e.target.closest("[data-admin-sub]");
 if(sb){try{await api("reviewSubstitute",{row:+sb.dataset.adminSub,status:sb.dataset.adminStatus});toast(sb.dataset.adminStatus==="已核准"?"代班已核准並更新班表":"已拒絕代班");await Promise.all([loadAdmin(),refresh()])}catch(err){toast(err.message)}return}
-let b=e.target.closest("[data-off]");if(b){await api("reviewOff",{row:+b.dataset.off,status:b.dataset.status});await Promise.all([loadAdmin(),refresh()]);return}b=e.target.closest("[data-edit-emp]");if(b){const x=employees.find(v=>v.row==b.dataset.editEmp);if(!x)return;$("empEditRow").value=x.row;$("empName").value=x.name;$("empPin").value="";$("empRole").value=x.role;$("empSalaryType").value=x.salaryType;$("empId").value=x.id;$("empMonthly").value=x.monthly;$("empHourly").value=x.hourly;return}b=e.target.closest("[data-disable-emp]");if(b){const result=await api("toggleEmployee",{row:+b.dataset.disableEmp});if(handleReauthentication(result))return;await loadAdmin();return}b=e.target.closest("[data-delete-shift]");if(b){await api("deleteShift",{row:+b.dataset.deleteShift});await Promise.all([loadAdmin(),refresh()])}})
+let b=e.target.closest("[data-off]");if(b){await api("reviewOff",{row:+b.dataset.off,status:b.dataset.status});await Promise.all([loadAdmin(),refresh()]);return}b=e.target.closest("[data-edit-emp]");if(b){const x=employees.find(v=>v.row==b.dataset.editEmp);if(!x)return;$("empEditRow").value=x.row;$("empName").value=x.name;$("empPin").value="";$("empRole").value=x.role;$("empSalaryType").value=x.salaryType;$("empId").value=x.id;$("empMonthly").value=x.monthly;$("empHourly").value=x.hourly;return}b=e.target.closest("[data-disable-emp]");if(b){const result=await api("toggleEmployee",{row:+b.dataset.disableEmp});invalidatePublicConfigCache(); if(handleReauthentication(result))return;await loadAdmin();return}b=e.target.closest("[data-delete-shift]");if(b){await api("deleteShift",{row:+b.dataset.deleteShift});await Promise.all([loadAdmin(),refresh()])}})
 $("tabs").onclick=e=>{const b=e.target.closest("[data-page]");if(b)page(b.dataset.page)};
 $("loginBtn").onclick=login;$("logoutBtn").onclick=logout;$("offSubmit").onclick=submitOff;$("subSubmit").onclick=submitSubstitute;$("oilSubmit").onclick=submitOil;$("salaryLoad").onclick=loadSalary;
 $("adminLoad").onclick=loadAdmin;$("saveShift").onclick=saveShift;$("saveEmployee").onclick=saveEmployee;$("saveSettings").onclick=saveSettings;$("saveStaffNotice").onclick=()=>saveStaffNotice(false);$("saveAndPushStaffNotice").onclick=()=>saveStaffNotice(true);$("publishSchedule").onclick=publishSchedule;$("exportPayroll").onclick=exportPayroll;
