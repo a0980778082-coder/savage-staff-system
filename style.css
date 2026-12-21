@@ -131,3 +131,15 @@ button:disabled,button[disabled],.primary:disabled,input:disabled,select:disable
 .auto-draft-banner{margin:12px 0;padding:14px;border-radius:14px;background:#fff7ed;border:2px solid #fb923c;color:#7c2d12;line-height:1.6}
 .auto-draft-banner button{margin-top:10px;width:100%}
 @media(max-width:640px){.salary-table,.salary-table tbody,.salary-table tfoot,.salary-table tr,.salary-table td{display:block;width:100%}.salary-table thead,.salary-table tr:first-child{display:none}.salary-table tr{margin:0 0 12px;padding:10px 12px;border:1px solid #dbe4ee;border-radius:14px;background:#fff}.salary-table td{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:7px 0;border:0;text-align:right;overflow-wrap:anywhere}.salary-table td::before{content:attr(data-label);flex:0 0 auto;color:#64748b;font-weight:700;text-align:left}.salary-table td:first-child{font-size:18px;font-weight:900;color:#0f2f4d}.salary-table td:first-child::before{content:''}.salary-table td:last-child{margin-top:6px;padding:10px;border-radius:10px;background:#ecfdf5;color:#065f46;font-size:18px;font-weight:900}.salary-table tfoot tr{background:#065f46;color:#fff}.salary-table tfoot td{color:#fff;background:transparent;font-size:18px;font-weight:900}.salary-table tfoot td::before{color:#d1fae5}}
+
+
+/* 手機版導覽列修正：iPhone 寬度下分頁不再被擠壓裁切，改為兩行完整顯示 */
+.tabs{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.tabs button{flex:0 0 auto;white-space:nowrap}
+@media(max-width:720px){
+.tabs{flex-wrap:wrap;overflow:visible;margin:0 -10px;padding:8px 10px}
+.tabs button{flex:1 1 calc(25% - 6px);min-width:0;padding:10px 4px;font-size:15px;text-align:center}
+}
+@media(max-width:360px){
+.tabs button{padding:10px 2px;font-size:14px}
+}
