@@ -571,13 +571,13 @@ async function saveStaffNotice(sendPush=false){
     await loadAdmin();
   }catch(e){toast(e.message)}
 }
-async function publishSchedule(){
+window.showPublishConfirm=function(message,confirmLabel){return new Promise(function(resolve){var old=document.getElementById('publishConfirmModal');if(old)old.remove();var overlay=document.createElement('div');overlay.id='publishConfirmModal';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.style.cssText='position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);padding:16px;';overlay.innerHTML='<div style="background:#fff;color:#111;border-radius:12px;max-width:480px;width:100%;padding:20px;box-shadow:0 10px 40px rgba(0,0,0,.3);"><h3 style="margin:0 0 10px;font-size:18px;">請確認</h3><p style="white-space:pre-line;margin:0 0 18px;line-height:1.6;"></p><div style="display:flex;justify-content:flex-end;gap:10px;"><button type="button" data-action="cancel" style="padding:10px 16px;border-radius:8px;border:1px solid #ccc;background:#fff;cursor:pointer;">取消</button><button type="button" data-action="confirm" style="padding:10px 16px;border-radius:8px;border:0;background:#111;color:#fff;cursor:pointer;">確認公布並通知</button></div></div>';overlay.querySelector('p').textContent=message;var confirmBtn=overlay.querySelector('[data-action="confirm"]');if(confirmLabel)confirmBtn.textContent=confirmLabel;function done(ok){overlay.remove();resolve(ok);}overlay.querySelector('[data-action="cancel"]').addEventListener('click',function(){done(false);});confirmBtn.addEventListener('click',function(){done(true);});overlay.addEventListener('click',function(ev){if(ev.target===overlay)done(false);});document.body.appendChild(overlay);confirmBtn.focus();});}; async function publishSchedule(){
   try{
     const month=$("adminMonth").value;
     if(!month)throw Error("請先選擇要公布的月份");
     const p=getScheduleProgress((data&&data.schedule)||[],month);
-    if(p.remaining&& !confirm(`目前進度記錄到 ${p.completed||"尚未開始"}，還有 ${p.remaining} 天未完成。仍要繼續公布嗎？`))return;
-    if(!confirm(`確定公布 ${month} 班表並通知全體員工嗎？`))return;
+    if(p.remaining&& !(await showPublishConfirm(`目前進度記錄到 ${p.completed||"尚未開始"}，還有 ${p.remaining} 天未完成。仍要繼續公布嗎？`)))return;
+    if(!(await showPublishConfirm(`確定公布 ${month} 班表並通知全體員工嗎？`)))return;
     showStatus("loading","正在公布班表","正在發送通知給全體員工…");
     const r=await api("publishSchedule",{month});
     showStatus("success","班表已公布",`${r.month} 班表已通知 ${r.count} 位員工。`);
@@ -621,7 +621,7 @@ function auRulesView(){const r=autoState.rules;au('auRules').innerHTML=`<h3>各�
  au('auRules').querySelectorAll('[data-remove-shift]').forEach(b=>b.onclick=()=>{const id=r.shifts[+b.dataset.removeShift].id;r.shifts.splice(+b.dataset.removeShift,1);r.employees.forEach(e=>e.shifts=e.shifts.filter(x=>x!==id));Object.values(r.dateOverrides||{}).forEach(o=>delete o.need[id]);auRulesView()});
  au('auSaveRules').onclick=()=>auRun(async()=>{auCheckDateSupport();await auCall('rules',{rules:r});au('auStatus').textContent='規則已儲存，下個月也可沿用。'});
 }
-function auDraftView(){const d=autoState.draft,box=au('auDraft');if(!d){box.innerHTML='<p>尚未產生草稿。</p>';return}const done=d.status==='confirmed',r=autoState.rules;box.innerHTML=`<h3>${auEsc(d.month)} ${done?'已寫入正式班表':'班表草稿'}</h3><p>下表是本次新增班次；正式班表的既有班次會保留。修改員工會自動鎖定，重新產生時只重排未鎖定的草稿班次。</p><div class="au-summary">${(d.summary||[]).map(s=>`<span class="badge">${auEsc(s.name)}：${s.hours}／${s.maxHours} 小時</span>`).join(' ')}</div><p id="auDirty" class="warning" hidden>草稿已修改，請按「檢查並儲存草稿」更新缺人提示與工時。</p><div class="table-wrap"><table><tr><th>日期</th><th>班別</th><th>員工</th><th>鎖定</th><th></th></tr>${d.assignments.map((a,i)=>`<tr><td>${auEsc(a.date)}${auHolidayBadge(a.date)}</td><td>${auEsc(r.shifts.find(t=>t.id===a.shift)?.label||a.shift)}</td><td><select aria-label="排班員工" data-au-person="${i}" ${done?'disabled':''}>${auOptions(r.employees.filter(e=>e.enabled).map(e=>({value:e.name,text:e.name})),a.name)}</select></td><td><input aria-label="鎖定班次" type="checkbox" data-au-lock="${i}" ${a.locked?'checked':''} ${done?'disabled':''}></td><td><button data-au-delete="${i}" ${done?'disabled':''}>移除</button></td></tr>`).join('')}</table></div><p>店休設定只影響本次新增班次；正式班表的既有班次仍保留，請另行檢查。國定假日標示不會自動調移員工休假或更改薪資。</p><h3>缺人時段：${d.gaps.length} 筆</h3>${d.gaps.map(g=>`<div class="warning">${auEsc(g.date)} ${auEsc(r.shifts.find(t=>t.id===g.shift)?.label||g.shift)} 缺 ${g.missing} 人<br><small>${auEsc(g.reasons)}</small></div>`).join('')||'<p>目前需求已排滿。</p>'}${done?'':`<div class="grid3"><label>日期<input id="auManualDate" type="date" min="${d.month}-01" max="${d.month}-${daysInMonth(d.month)}"></label><label>班別<select id="auManualShift">${auOptions(r.shifts.map(t=>({value:t.id,text:t.label})))}</select></label><label>員工<select id="auManualName">${auOptions(r.employees.filter(e=>e.enabled).map(e=>({value:e.name,text:e.name})))}</select></label></div><button id="auManualAdd">加入指定班次並鎖定</button><div class="au-actions"><button id="auReview">檢查並儲存草稿</button><button id="auConfirm" class="primary">確認寫入正式班表</button></div><label class="au-check"><input id="auAllowGaps" type="checkbox"> 我已檢查，允許保留缺人時段</label><p>確認後員工即可看到新班次。需要推播時，使用原本的「公布班表並通知全體員工」。</p>`}`;
+function auDraftView(){const d=autoState.draft,box=au('auDraft');if(!d){box.innerHTML='<p>尚未產生草稿。</p>';return}const done=d.status==='confirmed',r=autoState.rules;box.innerHTML=`<h3>${auEsc(d.month)} ${done?'已寫入正式班表':'班表草稿'}</h3><p>下表是本次新增班次；正式班表的既有班次會保留。修改員工會自動鎖定，重新產生時只重排未鎖定的草稿班)次。</p><div class="au-summary">${(d.summary||[]).map(s=>`<span class="badge">${auEsc(s.name)}：${s.hours}／${s.maxHours} 小時</span>`).join(' ')}</div><p id="auDirty" class="warning" hidden>草稿已修改，請按「檢查並儲存草稿」更新缺人提示與工時。</p><div class="table-wrap"><table><tr><th>日期</th><th>班別</th><th>員工</th><th>鎖定</th><th></th></tr>${d.assignments.map((a,i)=>`<tr><td>${auEsc(a.date)}${auHolidayBadge(a.date)}</td><td>${auEsc(r.shifts.find(t=>t.id===a.shift)?.label||a.shift)}</td><td><select aria-label="排班員工" data-au-person="${i}" ${done?'disabled':''}>${auOptions(r.employees.filter(e=>e.enabled).map(e=>({value:e.name,text:e.name})),a.name)}</select></td><td><input aria-label="鎖定班次" type="checkbox" data-au-lock="${i}" ${a.locked?'checked':''} ${done?'disabled':''}></td><td><button data-au-delete="${i}" ${done?'disabled':''}>移除</button></td></tr>`).join('')}</table></div><p>店休設定只影響本次新增班次；正式班表的既有班次仍保留，請另行檢查。國定假日標示不會自動調移員工休假或更改薪資。</p><h3>缺人時段：${d.gaps.length} 筆</h3>${d.gaps.map(g=>`<div class="warning">${auEsc(g.date)} ${auEsc(r.shifts.find(t=>t.id===g.shift)?.label||g.shift)} 缺 ${g.missing} 人<br><small>${auEsc(g.reasons)}</small></div>`).join('')||'<p>目前需求已排滿。</p>'}${done?'':`<div class="grid3"><label>日期<input id="auManualDate" type="date" min="${d.month}-01" max="${d.month}-${daysInMonth(d.month)}"></label><label>班別<select id="auManualShift">${auOptions(r.shifts.map(t=>({value:t.id,text:t.label})))}</select></label><label>員工<select id="auManualName">${auOptions(r.employees.filter(e=>e.enabled).map(e=>({value:e.name,text:e.name})))}</select></label></div><button id="auManualAdd">加入指定班次並鎖定</button><div class="au-actions"><button id="auReview">檢查並儲存草稿</button><button id="auConfirm" class="primary">確認寫入正式班表</button></div><label class="au-check"><input id="auAllowGaps" type="checkbox"> 我已檢查，允許保留缺人時段</label><p>確認後員工即可看到新班次。需要推播時，使用原本的「公布班表並通知全體員工」。</p>`}`;
  if(done)return;
  const dirty=()=>au('auDirty').hidden=false;
  box.querySelectorAll('[data-au-person]').forEach(el=>el.onchange=()=>{const a=d.assignments[+el.dataset.auPerson];a.name=el.value;a.locked=true;auDraftView();dirty()});
@@ -629,7 +629,7 @@ function auDraftView(){const d=autoState.draft,box=au('auDraft');if(!d){box.inne
  box.querySelectorAll('[data-au-delete]').forEach(el=>el.onclick=()=>{d.assignments.splice(+el.dataset.auDelete,1);auDraftView();dirty()});
  au('auManualAdd').onclick=()=>{const date=au('auManualDate').value;if(date.slice(0,7)!==d.month)return toast('請選擇本月日期');d.assignments.push({date,shift:au('auManualShift').value,name:au('auManualName').value,locked:true});auDraftView();dirty()};
  au('auReview').onclick=()=>auRun(async()=>{const x=await auCall('review',{month:d.month,id:d.id,assignments:d.assignments});autoState.draft=x.draft;auDraftView();au('auStatus').textContent='草稿已檢查及儲存。'});
- au('auConfirm').onclick=()=>auRun(async()=>{auCheckDateSupport();const allowGaps=au('auAllowGaps').checked;const x=await auCall('review',{month:d.month,id:d.id,assignments:d.assignments});autoState.draft=x.draft;auDraftView();if(x.draft.gaps.length&&!allowGaps)throw Error('仍有缺人時段，請調整或勾選允許缺額。');if(!confirm('確認將 '+d.month+' 草稿寫入正式班表？員工將可看到新增班次。')){au('auStatus').textContent='草稿已儲存，尚未寫入正式班表。';return}const result=await auCall('confirm',{month:d.month,id:d.id,assignments:x.draft.assignments,allowGaps});autoState.draft.status='confirmed';auDraftView();au('auStatus').textContent='已新增 '+(result.count||0)+' 筆正式班次。';await Promise.all([loadAdmin(),refresh()]);});
+ au('auConfirm').onclick=()=>auRun(async()=>{auCheckDateSupport();const allowGaps=au('auAllowGaps').checked;const x=await auCall('review',{month:d.month,id:d.id,assignments:d.assignments});autoState.draft=x.draft;auDraftView();if(x.draft.gaps.length&&!allowGaps)throw Error('仍有缺人時段，請調整或勾選允許缺額。');if(!(await showPublishConfirm('確認將 '+d.month+' 草稿寫入正式班表？員工將可看到新增班次。'))){au('auStatus').textContent='草稿已儲存，尚未寫入正式班表。';return}const result=await auCall('confirm',{month:d.month,id:d.id,assignments:x.draft.assignments,allowGaps});autoState.draft.status='confirmed';auDraftView();au('auStatus').textContent='已新增 '+(result.count||0)+' 筆正式班次。';await Promise.all([loadAdmin(),refresh()]);});
 }
 au('auLoad').onclick=()=>auRun(async()=>{const x=await auCall('load',{month:auMonth()});autoState.features=x.features||[];autoState.rules=x.rules;autoState.employees=x.employees;const names=new Set(x.employees.map(e=>e.name));autoState.rules.employees=autoState.rules.employees.filter(e=>names.has(e.name));for(const e of x.employees)if(!autoState.rules.employees.some(v=>v.name===e.name))autoState.rules.employees.push({name:e.name,enabled:false,shifts:[],days:[0,1,2,3,4,5,6],maxHours:200,maxDays:6});autoState.draft=x.draft;auRulesView();auDraftView();au('auGenerate').disabled=false;au('auStatus').textContent='已載入。先確認規則，再產生草稿。'});
 au('auGenerate').onclick=()=>auRun(async()=>{if(!autoState.rules)throw Error('請先載入規則');if(autoState.draft&&autoState.draft.month!==auMonth())throw Error('月份已變更，請先重新載入');auCheckDateSupport();await auCall('rules',{rules:autoState.rules});const x=await auCall('generate',{month:auMonth(),fixed:autoState.draft?.assignments||[]});autoState.draft=x.draft;auDraftView();au('auStatus').textContent='草稿已產生。尚未寫入正式班表。';});
@@ -661,7 +661,7 @@ startLogin();
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let skipConfirmUntil=0,autoChecked=false;
-const nativeConfirm=window.confirm.bind(window);
+/* 已移除 nativeConfirm：公布與推播改用頁內自訂確認，不再使用原生 confirm。 */
 function peopleCount(){
  const names=new Set();
  document.querySelectorAll('[data-au-person]').forEach(e=>{if(e.value)names.add(e.value)});
@@ -674,8 +674,8 @@ function peopleCount(){
 }
 function peopleText(){const n=peopleCount();return n?`${n} 位員工`:'全體員工';}
 function monthText(id){const e=$(id);return e&&e.value?e.value:new Date().toISOString().slice(0,7);}
-function suppressNextConfirm(){const until=Date.now()+8000;const old=window.confirm;window.confirm=(...a)=>Date.now()<until?true:old(...a);setTimeout(()=>{if(window.confirm!==old)window.confirm=old;},8100);}
-document.addEventListener('click',e=>{
+/* 已移除 suppressNextConfirm：不再覆寫 window.confirm。 *//* 已移除 suppressNextConfirm：不再覆寫 window.confirm。 */
+document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b||b.disabled)return;
  const t=b.textContent.trim();
  const isPublish=b.id==='publishSchedule'||t.includes('公布班表');
@@ -685,8 +685,8 @@ document.addEventListener('click',e=>{
  if(!isPublish&&!isPush)return;
  if(Date.now()<skipConfirmUntil){skipConfirmUntil=0;return;}
  const msg=isPublish?`確定公布 ${monthText('adminMonth')} 班表給 ${peopleText()}？\n公布後員工會收到通知。`:`確定將公告推播給 ${peopleText()}？\n月份：${new Date().toISOString().slice(0,7)}\n推播後無法收回。`;
- if(!nativeConfirm(msg)){e.preventDefault();e.stopImmediatePropagation();return;}
- if(isPublish)suppressNextConfirm();
+ if(isPublish)return;e.preventDefault();e.stopImmediatePropagation();if(!(await window.showPublishConfirm(msg,'確認推播')))return;skipConfirmUntil=Date.now()+120000;b.click();
+ /* 公布流程改由 publishSchedule 的頁內確認處理。 */
 },true);
 function enhanceButtons(){document.querySelectorAll('button').forEach(b=>{const t=b.textContent.trim();if(b.id==='publishSchedule'||t.includes('公布班表'))b.classList.add('btn-publish');if(b.id==='saveAndPushStaffNotice'||t.includes('推播全員'))b.classList.add('btn-push-all');});}
 function enhanceAdminNav(){
@@ -724,16 +724,16 @@ function enhanceSalary(){
 function draftMonth(){const d=$('auDraft');const m=d&&d.textContent.match(/\d{4}-\d{2}/);return m?m[0]:monthText('auMonth');}
 async function approveAndPublish(){
  const month=draftMonth();
- if(!nativeConfirm(`確定核准 ${month} 自動排班草稿並公布給 ${peopleText()}？`))return;
+ if(!(await window.showPublishConfirm(`確定核准 ${month} 自動排班草稿並公布給 ${peopleText()}？`)))return;
  const confirmBtn=$('auConfirm');if(!confirmBtn)return;
- suppressNextConfirm();confirmBtn.click();
+ confirmBtn.click();
  for(let i=0;i<60;i++){
   await new Promise(r=>setTimeout(r,1000));
   const d=$('auDraft');
   if(d&&/已寫入正式班表/.test(d.textContent)){
    const adminMonth=$('adminMonth');if(adminMonth)adminMonth.value=month;
    const publish=[...document.querySelectorAll('button')].find(b=>b.id==='publishSchedule'||b.textContent.trim().includes('公布班表'));
-   skipConfirmUntil=Date.now()+120000;suppressNextConfirm();
+   skipConfirmUntil=Date.now()+120000;
    if(publish)publish.click();
    return;
   }
